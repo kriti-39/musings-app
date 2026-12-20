@@ -63,10 +63,16 @@ export function coveredMonths(payment) {
   const months = (payment?.months || []).filter(Boolean)
   if (!months.length) return null
   if (months.length === 1 && months[0] === paymentMonth(payment)) return null
-  return months.map(m => {
+  const label = m => {
     const [y, mo] = m.split('-')
     return `${MONTHS[parseInt(mo, 10) - 1]} ${y}`
-  }).join(', ')
+  }
+  // A year named month by month would run off the side of the table.
+  if (months.length > 3) {
+    const sorted = [...months].sort()
+    return `${label(sorted[0])} – ${label(sorted[sorted.length - 1])}`
+  }
+  return months.map(label).join(', ')
 }
 
 // Human label describing how many months a payment covers, e.g.

@@ -36,7 +36,7 @@ export default function StudentFees() {
 
   useEffect(() => { if (user?.id) refresh() }, [user])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const full = credits?.canHold === 0
+  const full = !!credits && credits.canHold === 0 && !credits.canBuyAnnual
 
   return (
     <StudentLayout>
@@ -48,7 +48,7 @@ export default function StudentFees() {
             <button
               onClick={() => setBuying(true)}
               disabled={full}
-              title={full ? 'You are holding as many classes as you can at once' : undefined}
+              title={full ? 'You still have plenty of classes in hand' : undefined}
               className="shrink-0 flex items-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:bg-gray-200 disabled:text-gray-400 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
             >
               <RiTicketLine size={17} /> Buy credits
@@ -59,7 +59,9 @@ export default function StudentFees() {
         <p className="text-xs text-gray-400 mb-5 bg-gray-50 rounded-lg px-4 py-3">
           {onCredits
             ? `Every payment here buys class credits. ${
-                credits ? `You hold ${credits.available} of ${credits.cap} right now.` : ''
+                !credits ? ''
+                  : credits.available > credits.cap ? `You hold ${credits.available} right now.`
+                  : `You hold ${credits.available} of ${credits.cap} right now.`
               }`
             : 'Payments recorded by Guruji or the office appear here.'}
         </p>
@@ -143,6 +145,7 @@ export default function StudentFees() {
         <BuyCreditsModal
           student={user}
           canHold={credits?.canHold ?? creditCap(user)}
+          canBuyAnnual={credits?.canBuyAnnual ?? true}
           topUpFrom={credits?.topUpFrom ?? null}
           onClose={() => { setBuying(false); refresh() }}
         />

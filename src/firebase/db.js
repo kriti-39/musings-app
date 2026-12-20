@@ -8,7 +8,7 @@ import {
   consumeCredit, returnCredit, refundCreditForClass,
   rechargeCreditForClass, flagCreditForReview, grantCredits,
 } from './credits'
-import { usesCredits, paymentProblem, creditsNeedPayment } from '../utils/credits'
+import { usesCredits, paymentProblem, creditsNeedPayment, purchaseMonths } from '../utils/credits'
 import { createClassHoldingSlot, moveClassIntoSlot, slotTakenError, slotIsFree } from './slots'
 import { saveClassDetail, firstUrl as firstUrlOf } from './classDetail'
 import { getTeaching } from './teaching'
@@ -1172,13 +1172,11 @@ export async function grantCreditsWithPayment({
   let paymentId = null
 
   if (paid > 0) {
-    const now = new Date()
-    const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     const ref = await createPayment({
       studentId,
       amount: paid,
       method,
-      months: months?.length ? months : [thisMonth],
+      months: months?.length ? months : purchaseMonths(quantity),
       note: note || `${quantity} class ${quantity === 1 ? 'credit' : 'credits'}`,
       submittedBy: 'staff',
       status: 'confirmed',

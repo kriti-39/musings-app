@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom'
 import { RiCloseLine, RiCheckLine, RiSecurePaymentLine } from 'react-icons/ri'
 import { auth } from '../../firebase/config'
 import { openCheckout, paymentsAvailableHere } from '../../utils/razorpayCheckout'
-import { classOptions, creditExpiry, fmtExpiry, validityLabel } from '../../utils/credits'
+import { ANNUAL_CLASSES, classOptions, creditExpiry, fmtExpiry, validityLabel } from '../../utils/credits'
 
 // ─── A student buys classes ──────────────────────────────────────────────────
 // Asked in CLASSES, not "credits": a credit is the studio's word for it, and
 // somebody booking a lesson is thinking about lessons. The options come from
-// the student's own account — three for an Indian student, up to twelve for one
-// abroad — so nobody is offered a number they cannot have.
+// the student's own account — up to three for an Indian student, up to twelve for
+// one abroad, and the annual pack for both — so nobody is offered a number they cannot have.
 //
 // The AMOUNT is typed by the student. The studio agrees each fee privately, so
 // the app does not know what a class costs and does not guess; it records what
@@ -24,9 +24,11 @@ import { classOptions, creditExpiry, fmtExpiry, validityLabel } from '../../util
 const MIN_RUPEES = 1
 const MAX_RUPEES = 200000
 
-export default function BuyCreditsModal({ student, canHold, topUpFrom = null, onClose }) {
+export default function BuyCreditsModal({ student, canHold, canBuyAnnual = true, topUpFrom = null, onClose }) {
   // Only what this student may actually buy, and only what still fits.
-  const offered = classOptions(student).filter(n => n <= canHold)
+  const offered = classOptions(student).filter(n => (n === ANNUAL_CLASSES ? canBuyAnnual : n <= canHold))
+  const blocks = offered.filter(n => n !== ANNUAL_CLASSES)
+  const largestBlock = Math.max(...classOptions(student).filter(n => n !== ANNUAL_CLASSES))
 
   const [qty, setQty] = useState(offered[0] ?? 1)
   const [amount, setAmount] = useState('')
@@ -36,9 +38,9 @@ export default function BuyCreditsModal({ student, canHold, topUpFrom = null, on
   const rupees = Number(amount)
   const amountOk = Number.isInteger(rupees) && rupees >= MIN_RUPEES && rupees <= MAX_RUPEES
 
-  // The real date, worked out the same way the server will: four weeks for an
-  // Indian student, six abroad, then out to the end of that week. Shown before
-  // they pay, because "4 weeks" and "until Sunday 22 November" are not equally
+  // The real date, worked out the same way the server will: the window for that
+  // many classes, then out to the end of that week. Shown before they pay,
+  // because "4 weeks" and "until Sunday 22 November" are not equally
   // useful to someone planning lessons.
   // From where the classes they already hold run out, when there are any — the
   // same anchor the server will use, so the date shown before paying is the
@@ -112,8 +114,8 @@ export default function BuyCreditsModal({ student, canHold, topUpFrom = null, on
     return (
       <Shell title="Buy classes" onClose={onClose}>
         <p className="text-sm text-gray-500">
-          You are holding as many classes as you can at once. Use one and you can
-          buy more straight away — there is no need to wait for the month to end.
+          You still have plenty of classes in hand. You can buy more once you are
+          nearer the end of them.
         </p>
         <button onClick={onClose}
           className="w-full mt-5 border border-gray-200 text-gray-600 rounded-lg py-2.5 text-sm hover:bg-gray-50">
@@ -129,10 +131,10 @@ export default function BuyCreditsModal({ student, canHold, topUpFrom = null, on
     <Shell title="Buy classes" onClose={busy ? undefined : onClose}>
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-2">
-          How many classes this month?
+          How many classes?
         </label>
         <div className="flex flex-wrap gap-2">
-          {offered.map(n => (
+          {blocks.map(n => (
             <button key={n} type="button" onClick={() => setQty(n)} disabled={busy}
               className={`flex-1 min-w-[56px] py-2.5 rounded-lg text-sm font-medium border transition-colors disabled:opacity-50 ${
                 qty === n ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600 hover:border-amber-300'
@@ -141,9 +143,20 @@ export default function BuyCreditsModal({ student, canHold, topUpFrom = null, on
             </button>
           ))}
         </div>
-        {canHold < Math.max(...classOptions(student)) && (
+        {canBuyAnnual && (
+          <button type="button" onClick={() => setQty(ANNUAL_CLASSES)} disabled={busy}
+            className={`w-full mt-2 px-4 py-2.5 rounded-lg text-sm font-medium border flex items-center justify-between transition-colors disabled:opacity-50 ${
+              qty === ANNUAL_CLASSES ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600 hover:border-amber-300'
+            }`}>
+            <span>Annual</span>
+            <span className="tabular-nums">{ANNUAL_CLASSES} classes</span>
+          </button>
+        )}
+        {canHold < largestBlock && (
           <p className="text-[11px] text-gray-400 mt-1.5">
-            You can hold {canHold} more {canHold === 1 ? 'class' : 'classes'} right now.
+            {canHold === 0
+              ? 'You are holding the most single classes you can at once, so only the annual pack can be added right now.'
+              : `You can hold ${canHold} more ${canHold === 1 ? 'class' : 'classes'} right now${canBuyAnnual ? ', or take the annual pack' : ''}.`}
           </p>
         )}
       </div>

@@ -27,8 +27,39 @@ export function creditCap(student) {
 // a credit is our word for it, and a student booking a lesson is thinking about
 // lessons. One is always offered so somebody can top up a single class instead
 // of buying another whole block.
+//
+// Everybody is offered the annual pack as well, wherever they live.
 export function classOptions(student) {
-  return isIndianStudent(student) ? [1, 2, 3] : [1, 4, 12]
+  return isIndianStudent(student) ? [1, 2, 3, ANNUAL_CLASSES] : [1, 4, 12, ANNUAL_CLASSES]
+}
+
+// ─── The annual pack ─────────────────────────────────────────────────────────
+// 48 classes, good for a year. It is the ONE purchase allowed past the cap: the
+// cap keeps ordinary top-ups small, and a year paid for at once is a different
+// arrangement. Raising the cap to fit it would have let anybody pile up 48
+// single classes instead.
+//
+// It may be bought by anyone holding no more than their ordinary cap, so it can
+// be renewed as it runs down, but two can never be stacked on one another.
+export const ANNUAL_CLASSES = 48
+
+// Everything that can be added to this balance right now, smallest first. The
+// staff screens list any number up to the room left; students are shown only
+// the sizes in classOptions.
+export function grantChoices(summary) {
+  const upToCap = Array.from({ length: summary?.canHold ?? 0 }, (_, i) => i + 1)
+  return summary?.canBuyAnnual ? [...upToCap, ANNUAL_CLASSES] : upToCap
+}
+
+// The months a purchase covers, as 'YYYY-MM'. One for everything but the annual
+// pack, which is paid once for a whole year: without this the Fees page would
+// call that student "No purchase" for the eleven months that follow.
+export function purchaseMonths(quantity, from = new Date()) {
+  const count = Number(quantity) === ANNUAL_CLASSES ? 12 : 1
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(from.getFullYear(), from.getMonth() + i, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })
 }
 
 // ─── How long a purchase lasts ───────────────────────────────────────────────
@@ -43,8 +74,9 @@ export function classOptions(student) {
 // Where a student lives still sets their CAP (three at home, twelve abroad),
 // which is a different question.
 //
-// Keyed by the sizes actually offered.
-const VALIDITY_WEEKS = { 1: 2, 4: 5, 12: 15 }
+// 2 and 3 are written out because a single class is now one week: worked out
+// from that they would each have lost a week nobody asked to take away.
+const VALIDITY_WEEKS = { 1: 1, 2: 3, 3: 4, 4: 5, 12: 15, [ANNUAL_CLASSES]: 52 }
 
 // Weeks for a purchase of `quantity` classes.
 //
@@ -52,7 +84,6 @@ const VALIDITY_WEEKS = { 1: 2, 4: 5, 12: 15 }
 // so anything else takes the window of the largest size at or below it, plus a
 // week for each extra class — monotonic, and erring long. Erring long can only
 // give a student more time; erring short loses them a class they paid for.
-// That rule is what fills in 2 → 3 weeks and 3 → 4 weeks.
 export function validityWeeks(student, quantity) {
   const n = Math.max(Math.floor(Number(quantity) || 0), 1)
   if (VALIDITY_WEEKS[n]) return VALIDITY_WEEKS[n]
@@ -64,7 +95,20 @@ export function validityWeeks(student, quantity) {
 }
 
 export function validityDays(student, quantity) {
+  // A year is 365 days; 52 weeks would come up a day short of what was sold.
+  if (Number(quantity) === ANNUAL_CLASSES) return 365
   return validityWeeks(student, quantity) * 7
+}
+
+// ─── A replacement credit ────────────────────────────────────────────────────
+// Issued when the studio calls off a class whose own credit has since expired.
+// It keeps two weeks. The one-week window is for a class somebody chose to buy;
+// this one they are owed, and the cancellation was not their doing.
+const REPLACEMENT_WEEKS = 2
+export const REPLACEMENT_VALIDITY = `${REPLACEMENT_WEEKS} weeks`
+
+export function replacementExpiry(from) {
+  return endOfDay(nextSunday(addDays(new Date(from), REPLACEMENT_WEEKS * 7)))
 }
 
 // Credits only apply to students put on the credit system. Everyone already on
@@ -103,6 +147,7 @@ export function paysByTransfer(student) {
 
 // The window for a specific purchase, e.g. "5 weeks".
 export function validityLabel(student, quantity = null) {
+  if (Number(quantity) === ANNUAL_CLASSES) return '1 year'
   const w = validityWeeks(student, quantity ?? creditCap(student))
   return `${w} ${w === 1 ? 'week' : 'weeks'}`
 }
@@ -113,8 +158,7 @@ export function validityLabel(student, quantity = null) {
 // three sizes whoever is reading it.
 export function validityRangeLabel(student) {
   const sizes = classOptions(student)
-  const weeks = sizes.map(n => validityWeeks(student, n))
-  return `${Math.min(...weeks)} to ${Math.max(...weeks)} weeks, depending on how many you buy`
+  return `${validityLabel(student, sizes[0])} to ${validityLabel(student, sizes[sizes.length - 1])}, depending on how many you buy`
 }
 
 // Adding "a month" to the 31st is undefined — there is no 31st of February.
@@ -274,6 +318,7 @@ export function creditSummary(batches, now = Date.now(), student = null) {
     available,
     cap,
     canHold: Math.max(cap - available, 0),   // how many more may be granted
+    canBuyAnnual: available <= cap,          // the one purchase allowed past the cap
     atCap: available >= cap,
     nextExpiry: next ? toDate(next.expiresAt) : null,
     nextExpiryDays: next ? daysLeft(next, now) : null,
@@ -293,16 +338,26 @@ export function creditSummary(batches, now = Date.now(), student = null) {
 // `student` decides the cap, so leaving it out would judge an Indian student
 // against a cap of twelve.
 export function canGrant(batches, quantity, now = Date.now(), student = null) {
-  const { available, canHold, cap } = creditSummary(batches, now, student)
+  const { available, canHold, canBuyAnnual, cap } = creditSummary(batches, now, student)
   const qty = Number(quantity) || 0
   if (qty < 1) return { ok: false, reason: 'Choose how many classes.', available, canHold, cap }
+  if (qty === ANNUAL_CLASSES) {
+    return canBuyAnnual
+      ? { ok: true, available, canHold, cap }
+      : {
+          ok: false, available, canHold, cap,
+          reason: `Already holding ${available}. The annual pack can be added once ${cap} or fewer are left.`,
+        }
+  }
   if (qty > canHold) {
     return {
       ok: false,
       available,
       canHold,
       cap,
-      reason: canHold === 0
+      reason: available > cap
+        ? `Already holding ${available}. More can be added once fewer than ${cap} are left.`
+        : canHold === 0
         ? `Already holding the most allowed (${cap}). Once a class is used, more can be added.`
         : `That would go over the limit of ${cap} — ${canHold} more can be added.`,
     }

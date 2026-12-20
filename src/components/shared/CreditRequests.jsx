@@ -9,6 +9,7 @@ import {
 } from '../../firebase/creditRequests'
 import {
   creditSummary, creditExpiry, fmtExpiry, validityLabel, creditsWord, paymentProblem,
+  grantChoices, ANNUAL_CLASSES,
 } from '../../utils/credits'
 import ConfirmDialog from './ConfirmDialog'
 
@@ -145,19 +146,24 @@ function AllotModal({ request, staff, onClose, onDone }) {
   useEffect(() => {
     let live = true
     loadCredits(request.studentId)
-      .then(({ batches }) => { if (live) setSummary(creditSummary(batches, Date.now(), student)) })
+      .then(({ batches }) => {
+        if (!live) return
+        const s = creditSummary(batches, Date.now(), student)
+        setSummary(s)
+        // At the cap the annual pack is the only thing left to allot.
+        setQty(grantChoices(s)[0] ?? 0)
+      })
       .catch(e => { console.error('Credits failed to load:', e); if (live) setError('Could not load this student’s credits.') })
     return () => { live = false }
   }, [request.studentId, student])
 
-  const canHold = summary?.canHold ?? 0
-  const options = Array.from({ length: canHold }, (_, i) => i + 1)
+  const options = grantChoices(summary)
   const paid = Number(amount) || 0
   const payBlocked = paymentProblem(student, amount)
   const expiry = summary ? creditExpiry(summary.topUpFrom || new Date(), student, qty) : null
 
   async function go() {
-    if (payBlocked || !summary || qty < 1 || qty > canHold) return
+    if (payBlocked || !summary || !options.includes(qty)) return
     setBusy(true)
     setError('')
     try {
@@ -204,10 +210,10 @@ function AllotModal({ request, staff, onClose, onDone }) {
 
           {!summary ? (
             <p className="text-sm text-gray-400 py-6 text-center">{error || 'Loading…'}</p>
-          ) : canHold === 0 ? (
+          ) : options.length === 0 ? (
             <p className="text-sm text-gray-500 py-2">
-              {student?.name?.split(' ')[0] || 'This student'} is already holding as many credits as they can
-              ({summary.cap}). Credits can be added once they have used one.
+              {student?.name?.split(' ')[0] || 'This student'} is still holding {summary.available} credits.
+              More can be added once they are down to {summary.cap}.
             </p>
           ) : (
             <>
@@ -215,10 +221,10 @@ function AllotModal({ request, staff, onClose, onDone }) {
               <div className="flex flex-wrap gap-2">
                 {options.map(n => (
                   <button key={n} type="button" onClick={() => setQty(n)} disabled={busy}
-                    className={`flex-1 min-w-[44px] py-2.5 rounded-lg text-sm font-medium border transition-colors ${
+                    className={`${n === ANNUAL_CLASSES ? 'basis-full' : 'flex-1 min-w-[44px]'} py-2.5 rounded-lg text-sm font-medium border transition-colors ${
                       qty === n ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600 hover:border-amber-300'
                     }`}>
-                    {n}
+                    {n === ANNUAL_CLASSES ? `Annual · ${n} classes` : n}
                   </button>
                 ))}
               </div>

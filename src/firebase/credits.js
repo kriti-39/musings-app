@@ -5,7 +5,7 @@ import {
 import { db } from './config'
 import { createNotification, notifyStaff } from './notify'
 import {
-  creditExpiry, validityLabel, canGrant, spendOrder, staleBatches,
+  creditExpiry, replacementExpiry, REPLACEMENT_VALIDITY, validityLabel, canGrant, spendOrder, staleBatches,
   creditSummary, batchRemaining, endOfDay, addDays, addCalendarMonth, toDate,
   creditsWord, fmtExpiry, topUpStart,
 } from '../utils/credits'
@@ -267,15 +267,14 @@ export async function refundCreditForClass(cls, student, reason = 'Class cancell
   if (!wentBack) {
     // The original batch is gone, lapsed or already whole — issue a new credit
     // so the student isn't out of pocket.
-    // A refund reissues one class, so it carries a single class's window.
-    const expiresAt = creditExpiry(new Date(), student, 1)
+    const expiresAt = replacementExpiry(new Date())
     await addDoc(collection(db, COL), {
       studentId: cls.studentId,
       quantity: 1,
       used: 0,
       status: 'active',
       expiresAt: Timestamp.fromDate(expiresAt),
-      validity: validityLabel(student, 1),
+      validity: REPLACEMENT_VALIDITY,
       source: 'refund',
       reason,
       refundedFromClassId: cls.id,

@@ -10,7 +10,7 @@ import { grantCreditsWithPayment } from '../../firebase/db'
 import {
   creditSummary, validityLabel, validityRangeLabel, isIndianStudent, usesCredits,
   batchRemaining, daysLeft, creditsWord, daysWord, expiresWord, fmtExpiry, toDate, creditExpiry,
-  creditsNeedPayment, paymentProblem,
+  creditsNeedPayment, paymentProblem, grantChoices, ANNUAL_CLASSES,
 } from '../../utils/credits'
 import ConfirmDialog from './ConfirmDialog'
 
@@ -135,7 +135,9 @@ export default function CreditsCard({ student, onChange, openGrantSignal = 0 }) 
             }`}>
               {summary.available}
             </span>
-            <span className="text-sm text-gray-400">/ {summary.cap} held</span>
+            <span className="text-sm text-gray-400">
+              {summary.available > summary.cap ? 'held' : `/ ${summary.cap} held`}
+            </span>
           </div>
 
           {summary.nextExpiry ? (
@@ -164,8 +166,8 @@ export default function CreditsCard({ student, onChange, openGrantSignal = 0 }) 
         {isAdmin && (
           <button
             onClick={() => { setShowGrant(true); setError('') }}
-            disabled={summary.atCap}
-            title={summary.atCap ? `Already holding the most allowed (${summary.cap})` : 'Add credits'}
+            disabled={grantChoices(summary).length === 0}
+            title={grantChoices(summary).length === 0 ? `More can be added once they are down to ${summary.cap}` : 'Add credits'}
             className="shrink-0 flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 disabled:bg-gray-200 disabled:text-gray-400 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition-colors"
           >
             <RiAddLine size={14} /> Add
@@ -316,7 +318,8 @@ const METHODS = ['cash', 'upi', 'bank_transfer', 'other']
 
 function GrantModal({ student, summary, busy, onClose, onGrant }) {
   // Default to filling them up to the cap — the usual case is a month's fees.
-  const [qty, setQty] = useState(summary.canHold || 1)
+  // At the cap the annual pack is the only thing left to add.
+  const [qty, setQty] = useState(summary.canHold || ANNUAL_CLASSES)
   const [reason, setReason] = useState('')
   const [confirming, setConfirming] = useState(false)
   // What this student is meant to pay, filled in for you and still editable —
@@ -327,7 +330,7 @@ function GrantModal({ student, summary, busy, onClose, onGrant }) {
   // Stacks on what the student already holds, exactly as the grant itself
   // will — so the office is quoting the date the student will really get.
   const expiry = creditExpiry(summary.topUpFrom || new Date(), student, qty)
-  const options = Array.from({ length: summary.canHold }, (_, i) => i + 1)
+  const options = grantChoices(summary)
   const paid = Number(amount) || 0
   // Payment before credits, unless this student is one the studio settles with
   // outside the app. The data layer refuses either way; this is so the office
@@ -339,18 +342,20 @@ function GrantModal({ student, summary, busy, onClose, onGrant }) {
     <Modal title="Add credits" onClose={onClose}>
       <p className="text-xs text-gray-500">
         {student?.name} holds {summary.available} of {summary.cap}.
-        {summary.canHold < summary.cap && ` You can add up to ${summary.canHold}.`}
+        {summary.canHold < summary.cap && (summary.canHold > 0
+          ? ` You can add up to ${summary.canHold}, or the annual pack.`
+          : ' Only the annual pack can be added right now.')}
       </p>
 
       <div className="mt-4">
         <label className="block text-xs font-medium text-gray-600 mb-2">How many</label>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {options.map(n => (
             <button key={n} type="button" onClick={() => setQty(n)}
-              className={`flex-1 py-2.5 rounded-lg text-sm font-medium border transition-colors ${
+              className={`${n === ANNUAL_CLASSES ? 'basis-full' : 'flex-1 min-w-[44px]'} py-2.5 rounded-lg text-sm font-medium border transition-colors ${
                 qty === n ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600 hover:border-amber-300'
               }`}>
-              {n}
+              {n === ANNUAL_CLASSES ? `Annual · ${n} classes` : n}
             </button>
           ))}
         </div>

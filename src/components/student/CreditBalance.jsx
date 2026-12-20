@@ -65,7 +65,8 @@ export default function CreditBalance({ compact = false, onCount }) {
   // warm when they are nearly out, neon red at zero. The red appears often
   // this way and still means the same thing every time.
   const tone = none ? 'credit-card--empty' : soon ? 'credit-card--soon' : ''
-  const full = summary.canHold === 0
+  // Nothing at all can be added: not a class, not the annual pack.
+  const full = summary.canHold === 0 && !summary.canBuyAnnual
   const waiting = byTransfer && request?.status === 'pending'
 
   if (compact) {
@@ -107,7 +108,7 @@ export default function CreditBalance({ compact = false, onCount }) {
         <button
           onClick={() => setBuying(true)}
           disabled={full && !waiting}
-          title={full ? 'You are holding as many classes as you can at once' : undefined}
+          title={full ? 'You still have plenty of classes in hand' : undefined}
           className={`shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-opacity ${
             full ? 'c-btn--off' : `hover:opacity-90 ${none ? 'c-btn' : 'c-btn--ghost'}`
           }`}
@@ -154,7 +155,7 @@ export default function CreditBalance({ compact = false, onCount }) {
           student is reading this is the one case it must be legible. */}
       {full && (
         <p className="c-note text-[11px] mt-2 leading-snug">
-          You are holding the most you can at once ({summary.cap}). Use one and you can buy again.
+          You have plenty of classes in hand. You can add more once you are down to {summary.cap}.
         </p>
       )}
       {/* The balance above is live, so credits appear here by themselves the
@@ -170,6 +171,7 @@ export default function CreditBalance({ compact = false, onCount }) {
         <BuyCreditsModal
           student={user}
           canHold={summary.canHold}
+          canBuyAnnual={summary.canBuyAnnual}
           topUpFrom={summary.topUpFrom}
           onClose={() => setBuying(false)}
         />

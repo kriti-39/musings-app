@@ -11,7 +11,7 @@
 import { getAdmin, notifyUsers } from '../_lib/firebaseAdmin.js'
 import { verifyWebhookSignature, readRawBody } from '../_lib/razorpay.js'
 import { toPaise } from '../../src/utils/pricing.js'
-import { creditExpiry, validityLabel, canGrant, creditCap, topUpStart } from '../../src/utils/credits.js'
+import { creditExpiry, validityLabel, canGrant, creditCap, topUpStart, purchaseMonths } from '../../src/utils/credits.js'
 
 // Vercel would otherwise parse the JSON body for us, and parsing destroys the
 // exact bytes the signature was computed over.
@@ -204,7 +204,6 @@ async function grantForPayment(payment) {
 
   const paymentRef = db.collection('payments').doc()
   const creditRef = db.collection('credits').doc()
-  const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
   const batch = db.batch()
 
@@ -212,7 +211,7 @@ async function grantForPayment(payment) {
     studentId,
     amount: rupees,
     method: payment.method || 'online',
-    months: [monthKey],
+    months: purchaseMonths(quantity, now),
     note: `${quantity} class ${quantity === 1 ? 'credit' : 'credits'} — paid online`,
     status: 'confirmed',
     submittedBy: 'gateway',

@@ -5,6 +5,7 @@ import { auth } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import NotificationBell from '../shared/NotificationBell'
+import { NewVersionBanner, NewVersionMenuItem } from '../shared/NewVersion'
 import {
   RiDashboardLine, RiUserLine, RiCalendarLine, RiListCheck2,
   RiMoneyDollarCircleLine, RiMenuLine, RiCloseLine, RiLogoutBoxLine,
@@ -71,6 +72,7 @@ export default function AdminLayout({ children }) {
               {label}
             </NavLink>
           ))}
+          <NewVersionMenuItem onNavigate={() => setSidebarOpen(false)} />
         </nav>
 
         <div className="px-3 py-4 border-t border-gray-100">
@@ -109,6 +111,8 @@ export default function AdminLayout({ children }) {
         <div className="hidden lg:flex justify-end px-6 py-3 bg-white border-b border-gray-100">
           <NotificationBell />
         </div>
+
+        <NewVersionBanner />
 
         <main className="flex-1 p-6">
           {children}
